@@ -6,18 +6,21 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project
-        run: unzip -o ApexCamPro-VivoX100Pro-GitHub*.zip -x '.github/*'
+      - name: Unzip newest project zip
+        run: |
+          ZIP=$(ls -t ApexCamPro-VivoX100Pro-GitHub*.zip | head -n 1)
+          echo "Unzipping: $ZIP"
+          unzip -o "$ZIP" -x '.github/*'
 
       - uses: actions/setup-java@v4
         with:
@@ -39,9 +42,6 @@ jobs:
             -storepass apexcam123 -keypass apexcam123 \
             -dname "CN=ApexCam Pro, OU=Mobile, O=ApexCam, L=Hyderabad, S=TS, C=IN"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace --no-daemon
-
       - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/app/release.keystore
@@ -50,26 +50,27 @@ jobs:
           KEY_PASS: apexcam123
         run: gradle assembleRelease --stacktrace --no-daemon
 
-      - name: Collect APKs
+      - name: Prepare Single APK
         run: |
           mkdir -p out_apks
-          cp app/build/outputs/apk/debug/app-debug.apk out_apks/ApexCamPro-VivoX100Pro-debug.apk
           if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk out_apks/ApexCamPro-VivoX100Pro-release.apk
+            cp app/build/outputs/apk/release/app-release.apk out_apks/ApexCamPro-VivoX100Pro.apk
           elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
             APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner | sort -V | tail -n 1)
             "$APKSIGNER" sign \
               --ks ${{ github.workspace }}/app/release.keystore \
               --ks-pass pass:apexcam123 \
               --key-pass pass:apexcam123 \
-              --out out_apks/ApexCamPro-VivoX100Pro-release.apk \
+              --out out_apks/ApexCamPro-VivoX100Pro.apk \
               app/build/outputs/apk/release/app-release-unsigned.apk
           fi
           ls -lh out_apks/
 
-      - uses: actions/upload-artifact@v4
+      - name: Publish Raw APK to GitHub Releases (no zip!)
+        uses: softprops/action-gh-release@v2
         with:
-          name: ApexCamPro-VivoX100Pro-APK
-          path: out_apks/*.apk
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: latest
+          name: ApexCam Pro Latest APK
+          body: Direct installable APK for Vivo X100 Pro (no unzipping needed).
+          files: out_apks/ApexCamPro-VivoX100Pro.apk
+          make_latest: true
