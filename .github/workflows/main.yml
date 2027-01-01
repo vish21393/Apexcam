@@ -1,0 +1,66 @@
+name: Build ApexCam Pro APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: unzip -o ApexCamPro-VivoX100Pro-GitHub.zip -x '.github/*'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Accept SDK Licenses
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+      - name: Generate Release Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore ${{ github.workspace }}/app/release.keystore \
+            -alias apexcam -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass apexcam123 -keypass apexcam123 \
+            -dname "CN=ApexCam Pro, OU=Mobile, O=ApexCam, L=Hyderabad, S=TS, C=IN"
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --stacktrace --no-daemon
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/app/release.keystore
+          KEYSTORE_PASS: apexcam123
+          KEY_ALIAS: apexcam
+          KEY_PASS: apexcam123
+        run: gradle assembleRelease --stacktrace --no-daemon
+
+      - name: Collect APKs
+        run: |
+          mkdir -p out_apks
+          cp app/build/outputs/apk/debug/app-debug.apk out_apks/ApexCamPro-VivoX100Pro-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk out_apks/ApexCamPro-VivoX100Pro-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApexCamPro-VivoX100Pro-APK
+          path: out_apks/*.apk
+          if-no-files-found: error
+          retention-days: 30
