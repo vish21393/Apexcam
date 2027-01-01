@@ -24,14 +24,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
       - name: Accept SDK Licenses
-        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+        run: yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: Generate Release Keystore
         run: |
